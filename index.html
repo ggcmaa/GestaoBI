@@ -262,58 +262,6 @@
       box-shadow: none;
     }
 
-    /* Sub-header de Abas Superiores (Estilo InfraDesk) */
-    .subnav-bar {
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--border-light);
-      padding: 0 20px;
-      height: 42px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
-    }
-    .subnav-tabs {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .subnav-pill {
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 6px 12px;
-      border-radius: 16px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .subnav-pill:hover {
-      background: var(--bg-subtle);
-      color: var(--text-primary);
-      box-shadow: none;
-    }
-    .subnav-pill.active {
-      background: rgba(0, 121, 52, 0.1);
-      color: var(--cmaa-green);
-      font-weight: 600;
-    }
-    .subnav-counter {
-      background: #e2e8f0;
-      color: var(--text-primary);
-      font-size: 10.5px;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 10px;
-    }
-    .subnav-pill.active .subnav-counter {
-      background: var(--cmaa-green);
-      color: #ffffff;
-    }
-
     /* Área de Conteúdo Rolável */
     .workspace-body {
       flex: 1;
@@ -950,27 +898,6 @@
         </div>
       </header>
 
-      <!-- Barra de Navegação Secundária -->
-      <div class="subnav-bar">
-        <div class="subnav-tabs">
-          <button class="subnav-pill active" id="subnav-tasks" onclick="switchView('tasks')">
-            Atendimentos <span class="subnav-counter" id="subnav-open-count">0</span>
-          </button>
-          <button class="subnav-pill" id="subnav-calendar" onclick="switchView('calendar')">
-            Calendário de Prazos
-          </button>
-          <button class="subnav-pill" id="subnav-semaforo" onclick="switchView('semaforo')">
-            Semáforo SLA <span class="subnav-counter" id="subnav-late-count">0</span>
-          </button>
-          <button class="subnav-pill" id="subnav-governanca" onclick="switchView('governanca')">
-            Governança BI & Fluxos
-          </button>
-        </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button class="btn-ghost-sm" onclick="loadChamadosPlan()">Sincronizar Planner</button>
-        </div>
-      </div>
-
       <div class="workspace-body">
         
         <!-- VISÃO 1: ATIVIDADES / CHAMADOS -->
@@ -1366,15 +1293,12 @@
 
   function switchView(viewName) {
     document.querySelectorAll(".rail-btn").forEach(el => el.classList.remove("active"));
-    document.querySelectorAll(".subnav-pill").forEach(el => el.classList.remove("active"));
     document.querySelectorAll(".view-container").forEach(el => el.classList.remove("active"));
 
     const menuBtn = document.getElementById(`menu-${viewName}`);
-    const subBtn = document.getElementById(`subnav-${viewName}`);
     const viewEl = document.getElementById(`view-${viewName}`);
 
     if (menuBtn) menuBtn.classList.add("active");
-    if (subBtn) subBtn.classList.add("active");
     if (viewEl) viewEl.classList.add("active");
 
     if (viewName === "tasks") {
@@ -1468,36 +1392,43 @@
       allTasks = (tasksData.value || []).sort((a, b) => new Date(b.createdDateTime) - new Date(a.createdDateTime));
       detailsCache = {};
 
-      updateTopCounters();
-
-      if (document.getElementById("view-tasks").classList.contains("active")) {
-        renderTasks();
-      } else if (document.getElementById("view-calendar").classList.contains("active")) {
-        renderCalendar();
-      } else if (document.getElementById("view-semaforo").classList.contains("active")) {
-        renderSemaforo();
-      }
+      refreshActiveViewAfterLocalChange();
     } catch (error) {
       console.error(error);
     }
   }
 
-  function updateTopCounters() {
-    const openTasks = allTasks.filter(t => t.percentComplete < 100);
-    const lateTasks = openTasks.filter(t => calculateSemaforo(t).status === "late");
-    document.getElementById("subnav-open-count").innerText = openTasks.length;
-    document.getElementById("subnav-late-count").innerText = lateTasks.length;
+  function refreshActiveViewAfterLocalChange() {
+    if (document.getElementById("view-tasks").classList.contains("active")) {
+      renderTasks();
+    } else if (document.getElementById("view-calendar").classList.contains("active")) {
+      renderCalendar();
+    } else if (document.getElementById("view-semaforo").classList.contains("active")) {
+      renderSemaforo();
+    }
+  }
+
+  function upsertLocalTask(updatedTask) {
+    const idx = allTasks.findIndex(t => t.id === updatedTask.id);
+    if (idx !== -1) {
+      allTasks[idx] = { ...allTasks[idx], ...updatedTask };
+    } else {
+      allTasks.unshift(updatedTask);
+    }
+  }
+
+  function removeLocalTask(taskId) {
+    allTasks = allTasks.filter(t => t.id !== taskId);
+    delete detailsCache[taskId];
   }
 
   // Obtém o nome do SOLICITANTE (autor da tarefa no Planner ou extraído do padrão do chamado)
   async function getRequesterName(task) {
-    // 1. Verifica se há padrão explícito no título (ex: "Solicitação - João Silva" ou "[João Silva]")
     const titleMatch = task.title && task.title.match(/(?:solicitante|por|de)\s*:\s*([^|\-–]+)/i);
     if (titleMatch && titleMatch[1].trim()) {
       return titleMatch[1].trim();
     }
 
-    // 2. Verifica o criador registrado pelo Microsoft Planner (createdBy.user.id)
     const creatorUser = task.createdBy && task.createdBy.user;
     if (creatorUser) {
       if (creatorUser.displayName) return creatorUser.displayName;
@@ -1511,7 +1442,6 @@
             userCache[userId] = "Portal G&G";
           }
         }
-        // Se o criador for a conta de serviço compartilhada, tenta ler o solicitante na descrição
         if (userCache[userId].toLowerCase().includes("gente") || userCache[userId] === "Portal G&G") {
           const fromDesc = await extractRequesterFromDetails(task.id);
           if (fromDesc) return fromDesc;
@@ -1520,7 +1450,6 @@
       }
     }
 
-    // 3. Fallback na descrição do chamado
     const fromDesc = await extractRequesterFromDetails(task.id);
     return fromDesc || "Solicitante não identificado";
   }
@@ -1604,11 +1533,11 @@
     const createdFormatted = task.createdDateTime ? new Date(task.createdDateTime).toLocaleDateString("pt-BR") : "N/D";
     const limitFormatted = semaforo.dueDate ? semaforo.dueDate.toLocaleDateString("pt-BR") : "N/D";
     const bucketName = bucketsMap[task.bucketId] || "Geral";
-    const safeEtag = task["@odata.etag"].replace(/"/g, "&quot;");
+    const safeEtag = (task["@odata.etag"] || "").replace(/"/g, "&quot;");
     const initials = getInitials(requesterName);
 
     return `
-      <div class="ticket-card">
+      <div class="ticket-card" data-task-id="${task.id}">
         <div class="ticket-top">
           <div>
             <div class="ticket-id-line">
@@ -1708,7 +1637,6 @@
     let weekHtml = "", monthHtml = "", othersHtml = "";
     let weekCount = 0, monthCount = 0, othersCount = 0;
 
-    // Estruturas para o modo Kanban
     const kanbanBuckets = {};
     Object.entries(bucketsMap).forEach(([id, name]) => {
       kanbanBuckets[id] = { name, cards: [] };
@@ -1724,11 +1652,9 @@
 
       const cardHtml = buildTicketCardHtml(task, requesterName);
 
-      // Alimenta Kanban
       const bKey = kanbanBuckets[task.bucketId] ? task.bucketId : "geral";
       kanbanBuckets[bKey].cards.push(cardHtml);
 
-      // Alimenta Visão Temporal
       if (!task.createdDateTime) {
         othersHtml += cardHtml; othersCount++;
       } else {
@@ -1751,7 +1677,6 @@
     gridMonth.innerHTML = monthCount > 0 ? monthHtml : "<p style='color:var(--text-muted); font-size:12px;'>Nenhum chamado aberto este mês.</p>";
     gridOthers.innerHTML = othersCount > 0 ? othersHtml : "<p style='color:var(--text-muted); font-size:12px;'>Nenhum chamado anterior.</p>";
 
-    // Renderiza colunas Kanban
     let kanbanHtml = "";
     Object.entries(kanbanBuckets).forEach(([id, col]) => {
       if (id === "geral" && col.cards.length === 0) return;
@@ -1800,7 +1725,6 @@
     const monthName = calendarRefDate.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
     document.getElementById("cal-month-label").innerText = monthName;
 
-    // Agrupa chamados pela data de Prazo Máximo
     const eventsByDate = {};
     for (const task of allTasks) {
       if (statusFilter === "open" && task.percentComplete === 100) continue;
@@ -1821,7 +1745,7 @@
     }
 
     const firstDayOfMonth = new Date(year, month, 1);
-    const startWeekday = firstDayOfMonth.getDay(); // 0 (Dom) a 6 (Sáb)
+    const startWeekday = firstDayOfMonth.getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const daysInPrevMonth = new Date(year, month, 0).getDate();
 
@@ -1919,11 +1843,16 @@
   async function quickUpdateStatus(taskId, etag, newPercent) {
     try {
       const payload = { percentComplete: newPercent };
-      await graphFetch(`/planner/tasks/${taskId}`, "PATCH", payload, etag);
-      loadChamadosPlan();
+      const updated = await graphFetch(`/planner/tasks/${taskId}`, "PATCH", payload, etag);
+      const currentTask = allTasks.find(t => t.id === taskId) || { id: taskId };
+      upsertLocalTask({
+        ...currentTask,
+        ...(updated || {}),
+        percentComplete: newPercent
+      });
+      refreshActiveViewAfterLocalChange();
     } catch (error) {
-      alert("Erro ao atualizar status. Atualizando lista...");
-      loadChamadosPlan();
+      alert("Erro ao atualizar status do chamado.");
     }
   }
 
@@ -1977,17 +1906,30 @@
     };
 
     try {
-      await graphFetch(`/planner/tasks/${id}`, "PATCH", taskPayload, etag);
+      const updatedTask = await graphFetch(`/planner/tasks/${id}`, "PATCH", taskPayload, etag);
       
-      const detailsData = await graphFetch(`/planner/tasks/${id}/details`);
+      const detailsData = detailsCache[id] || await graphFetch(`/planner/tasks/${id}/details`);
       const detailsEtag = detailsData["@odata.etag"];
 
-      await graphFetch(`/planner/tasks/${id}/details`, "PATCH", {
+      const updatedDetails = await graphFetch(`/planner/tasks/${id}/details`, "PATCH", {
         description: description
       }, detailsEtag);
 
+      detailsCache[id] = {
+        ...detailsData,
+        ...(updatedDetails || {}),
+        description: description
+      };
+
+      const existingTask = allTasks.find(t => t.id === id) || { id };
+      upsertLocalTask({
+        ...existingTask,
+        ...taskPayload,
+        ...(updatedTask || {})
+      });
+
       document.getElementById("edit-modal").close();
-      loadChamadosPlan();
+      refreshActiveViewAfterLocalChange();
     } catch (error) {
       alert("Erro ao salvar edição: " + error.message);
     }
@@ -2004,8 +1946,9 @@
 
     try {
       await graphFetch(`/planner/tasks/${id}`, "DELETE", null, etag);
+      removeLocalTask(id);
       document.getElementById("edit-modal").close();
-      loadChamadosPlan();
+      refreshActiveViewAfterLocalChange();
     } catch (error) {
       alert("Erro ao deletar tarefa: " + error.message);
     }
@@ -2689,3 +2632,4 @@
 </script>
 </body>
 </html>
+```[cite: 1]
